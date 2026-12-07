@@ -21,9 +21,6 @@ export global AppState {
     in-out property <bool> about-open;
     in property <bool> notifications; // notify when the song changes
     in property <string> media-status; // is Windows' media layer connected?
-    in property <bool> discord; // show the song on the user's Discord profile
-    in property <bool> discord-available; // this build has a Discord application to show it under
-    in property <string> discord-status;
 
     // Player
     in property <bool> has-current;
@@ -69,5 +66,4 @@ export global AppState {
     callback volume-changed(float);
     callback notifications-changed(bool);
     callback test-notification();
-    callback discord-changed(bool);
 }

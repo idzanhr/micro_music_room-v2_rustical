@@ -5,7 +5,6 @@
 //! platform-specific code is `wmf` (Windows Media Foundation), compiled on Windows alone.
 
 pub mod decode;
-pub mod discord;
 pub mod engine;
 pub mod library;
 pub mod media;

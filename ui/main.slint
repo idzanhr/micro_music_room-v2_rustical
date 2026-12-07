@@ -24,7 +24,7 @@ component AboutDialog inherits Rectangle {
 
     Rectangle {
         width: 520px;
-        height: 500px;
+        height: 420px;
         border-radius: 12px;
         background: Theme.walnut;
         border-width: 1px;
@@ -118,58 +118,6 @@ component AboutDialog inherits Rectangle {
                         AppState.notifications-changed(!AppState.notifications);
                     }
                 }
-            }
-
-            // Discord switch
-            Rectangle {
-                height: 30px;
-                opacity: AppState.discord-available ? 1.0 : 0.5;
-
-                HorizontalLayout {
-                    spacing: 10px;
-
-                    Rectangle {
-                        width: 36px;
-                        height: 20px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 10px;
-                        background: AppState.discord ? Theme.copper : Theme.border;
-                        animate background { duration: 120ms; }
-
-                        Rectangle {
-                            width: 14px;
-                            height: 14px;
-                            y: 3px;
-                            x: AppState.discord ? 19px : 3px;
-                            border-radius: 7px;
-                            background: Theme.parchment;
-                            animate x { duration: 120ms; }
-                        }
-                    }
-
-                    Text {
-                        text: "Show what I'm listening to on Discord";
-                        color: Theme.parchment-dim;
-                        font-size: 13px;
-                        vertical-alignment: center;
-                    }
-                }
-
-                TouchArea {
-                    enabled: AppState.discord-available;
-                    mouse-cursor: MouseCursor.pointer;
-                    clicked => {
-                        AppState.discord-changed(!AppState.discord);
-                    }
-                }
-            }
-
-            Text {
-                text: AppState.discord-available ? AppState.discord-status : "Discord is not set up in this build yet.";
-                color: Theme.parchment-faint;
-                font-size: 11px;
-                wrap: word-wrap;
-                visible: AppState.discord || !AppState.discord-available;
             }
 
             Text {

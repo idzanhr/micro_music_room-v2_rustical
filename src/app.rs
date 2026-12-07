@@ -10,7 +10,6 @@
 
 use crate::{AppState, MainWindow, PlaylistItem, TrackRow, dialog};
 use micro_music_room::{
-    discord::{self, Presence, Shown},
     engine::{LoadError, Output, RodioOutput},
     library::{Library, default_library_path},
     media::{MediaCommand, MediaSession, NowPlaying, NullMedia, Playback},
@@ -81,10 +80,6 @@ pub struct App {
     last_notified: Option<PathBuf>,
     settings: Settings,
     settings_path: Option<PathBuf>,
-    /// The Discord profile link, present only while the user has it switched on.
-    discord: Option<Box<dyn Presence>>,
-    /// Makes the link; replaced in tests so no thread or pipe is involved.
-    discord_factory: fn(&str) -> Box<dyn Presence>,
     /// Whether the system media controls connected, shown in the About box.
     media_status: String,
 }
@@ -132,8 +127,6 @@ impl App {
             last_notified: None,
             settings: Settings::default(),
             settings_path: None,
-            discord: None,
-            discord_factory: discord::connect,
             media_status: String::new(),
         }
     }
@@ -158,7 +151,6 @@ impl App {
         if let Some(path) = &app.settings_path {
             app.settings = Settings::load(path);
         }
-        app.start_discord();
         app
     }
 
@@ -697,74 +689,6 @@ impl App {
     fn publish_now_playing(&mut self) {
         let now = self.now_playing();
         self.media.set_now_playing(now.as_ref());
-        self.publish_discord();
-    }
-
-    /// The Discord application to use: the user's own if set, otherwise the built-in one.
-    fn discord_application_id(&self) -> Option<String> {
-        let own = self.settings.discord_application_id.trim();
-        let id = if own.is_empty() {
-            discord::APPLICATION_ID
-        } else {
-            own
-        };
-        (!id.is_empty()).then(|| id.to_owned())
-    }
-
-    /// Connect to Discord if the switch is on and there is an application to show it under.
-    fn start_discord(&mut self) {
-        self.discord = None;
-        if !self.settings.discord {
-            return;
-        }
-        if let Some(id) = self.discord_application_id() {
-            self.discord = Some((self.discord_factory)(&id));
-            self.publish_discord();
-        }
-    }
-
-    /// Tell Discord what is playing, or clear it when nothing is (a paused song is not "listening").
-    fn publish_discord(&self) {
-        let Some(link) = &self.discord else {
-            return;
-        };
-        let shown = if self.loaded.is_some() && self.playing {
-            self.now_playing().map(|n| {
-                Shown::new(
-                    &n.title,
-                    &n.artist,
-                    &n.album,
-                    self.output.position(),
-                    self.length,
-                )
-            })
-        } else {
-            None
-        };
-        link.update(shown);
-    }
-
-    fn set_discord(&mut self, on: bool) {
-        self.settings.discord = on;
-        self.save_settings();
-        self.start_discord();
-    }
-
-    fn save_settings(&mut self) {
-        if let Some(path) = &self.settings_path
-            && let Err(e) = self.settings.save(path)
-        {
-            self.status = format!("Couldn't save your settings: {e}");
-        }
-    }
-
-    /// One line for the About box about the Discord link.
-    fn discord_status(&self) -> String {
-        match (&self.discord, self.settings.discord) {
-            (Some(link), _) => link.status(),
-            (None, true) => "Discord is not set up in this build (no application ID).".into(),
-            (None, false) => String::new(),
-        }
     }
 
     /// Show the track-change notification, once per song and only if the user wants them.
@@ -810,7 +734,6 @@ impl App {
                 .set_playback(state, self.output.position(), self.length);
             self.media_state = Some(state);
             self.media_dirty = false;
-            self.publish_discord();
         }
     }
 
@@ -836,7 +759,11 @@ impl App {
 
     fn set_notifications(&mut self, on: bool) {
         self.settings.notifications = on;
-        self.save_settings();
+        if let Some(path) = &self.settings_path
+            && let Err(e) = self.settings.save(path)
+        {
+            self.status = format!("Couldn't save your settings: {e}");
+        }
     }
 
     /// Write the tag cache if it changed and it has been a while (or `force`).
@@ -972,9 +899,6 @@ impl App {
         );
         state.set_volume(self.volume);
         state.set_notifications(self.settings.notifications);
-        state.set_discord(self.settings.discord);
-        state.set_discord_available(self.discord_application_id().is_some());
-        state.set_discord_status(self.discord_status().as_str().into());
         state.set_media_status(self.media_status.as_str().into());
     }
 }
@@ -1036,7 +960,6 @@ pub fn wire(ui: &MainWindow, app: Rc<RefCell<App>>) -> Timer {
     on!(on_seek, |a, f| a.seek(f));
     on!(on_test_notification, |a| a.test_notification());
     on!(on_notifications_changed, |a, on| a.set_notifications(on));
-    on!(on_discord_changed, |a, on| a.set_discord(on));
 
     // Adding a folder: pick it, scan on a background thread, then merge on the UI thread.
     let (tx, rx) = mpsc::channel::<ScanResult>();
@@ -1759,75 +1682,6 @@ mod tests {
         poll_until(&mut a, |p| p.cover);
         assert_eq!(log.borrow().notifications.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    thread_local! {
-        static SHOWN: RefCell<Vec<Option<Shown>>> = const { RefCell::new(Vec::new()) };
-    }
-
-    struct RecordedPresence;
-
-    impl Presence for RecordedPresence {
-        fn update(&self, shown: Option<Shown>) {
-            SHOWN.with(|l| l.borrow_mut().push(shown));
-        }
-
-        fn status(&self) -> String {
-            "Connected to Discord.".into()
-        }
-    }
-
-    fn recorded(_: &str) -> Box<dyn Presence> {
-        Box::new(RecordedPresence)
-    }
-
-    fn last_shown() -> Option<Shown> {
-        SHOWN.with(|l| l.borrow().last().cloned().flatten())
-    }
-
-    #[test]
-    fn discord_shows_the_song_only_while_it_plays() {
-        SHOWN.with(|l| l.borrow_mut().clear());
-        let (mut a, _out, _log) = media_app(&["/m/Kerber - Slušaj mater.mp3", "/m/two.mp3"]);
-        a.discord_factory = recorded;
-        a.settings.discord_application_id = "123".into();
-        assert!(a.discord_status().is_empty(), "off by default");
-
-        a.set_discord(true);
-        assert_eq!(a.discord_status(), "Connected to Discord.");
-        assert_eq!(last_shown(), None, "nothing playing yet");
-
-        a.play_row(0);
-        a.sync_media();
-        let shown = last_shown().expect("the playing song is shown");
-        assert_eq!(shown.title, "Slušaj mater");
-        assert_eq!(shown.artist, "Kerber");
-        assert!(
-            shown.end.is_some(),
-            "the length gives Discord a progress bar"
-        );
-
-        a.toggle_play();
-        a.sync_media();
-        assert_eq!(last_shown(), None, "a paused song is cleared");
-
-        a.set_discord(false);
-        assert!(a.discord.is_none());
-        assert_eq!(a.discord_status(), "");
-    }
-
-    #[test]
-    fn discord_uses_the_built_in_application_unless_the_user_names_another() {
-        let (mut a, _out, _log) = media_app(&["/m/one.mp3"]);
-        a.discord_factory = recorded;
-        assert_eq!(
-            a.discord_application_id().as_deref(),
-            Some(discord::APPLICATION_ID)
-        );
-        a.settings.discord_application_id = "  777 ".into();
-        assert_eq!(a.discord_application_id().as_deref(), Some("777"));
-        a.set_discord(true);
-        assert!(a.discord.is_some());
     }
 
     #[test]

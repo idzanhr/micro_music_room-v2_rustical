@@ -42,7 +42,6 @@ Rust 2024 (MSRV 1.95) · Slint 1.19 · rodio 0.23 (CPAL + Symphonia) · serde / 
 | Media flyout, media keys, track-change toasts | Done. Tried on Windows 11 with a keyboard, a Bluetooth headset and the quick-settings media card. Notifications can be switched off in About. Flyout progress bar is not shown |
 | Taskbar thumbnail buttons | Done: previous, play/pause, next under the taskbar preview |
 | Volume Mixer | Done: the app's slider and its Windows Volume Mixer slider are one control |
-| Discord "Listening to..." | Optional switch in About, off by default. Talks only to your own Discord app on the same PC (local connection); title, artist and album are shown, cover art is not. Unit-tested; not yet verified against a real Discord client |
 | Portable zip | Done: see Download above |
 | MSIX packaging / Store update | Package builds in CI (same identity as v1, unsigned for the Store, plus a test-signed copy). Not yet submitted. See [docs/STORE-UPDATE.md](docs/STORE-UPDATE.md) |
 
