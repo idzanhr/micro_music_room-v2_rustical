@@ -12,12 +12,18 @@ use std::{fs, path::Path};
 pub struct Settings {
     /// Show a notification when the song changes (only while the player is not in front).
     pub notifications: bool,
+    /// Show the song on the user's Discord profile. Off unless switched on.
+    pub discord: bool,
+    /// Use this Discord application instead of the built-in one (empty: the built-in one).
+    pub discord_application_id: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             notifications: true,
+            discord: false,
+            discord_application_id: String::new(),
         }
     }
 }
@@ -57,6 +63,7 @@ mod tests {
 
         Settings {
             notifications: false,
+            ..Settings::default()
         }
         .save(&path)
         .unwrap();
